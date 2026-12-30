@@ -1,6 +1,5 @@
 """System tray integration for Peer."""
 
-import sys
 import threading
 from typing import TYPE_CHECKING
 

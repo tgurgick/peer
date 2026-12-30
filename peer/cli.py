@@ -237,7 +237,6 @@ def screenshot() -> None:
         raise typer.Exit(1)
 
     from peer.capture import capture_screen
-    from peer.config import get_config
 
     config = get_config()
     filepath = capture_screen(config.screenshots_dir, session.id)
