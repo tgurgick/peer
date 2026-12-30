@@ -79,24 +79,6 @@ class MouseLogger:
 
         self.on_event(event)
 
-    def _on_scroll(self, x: int, y: int, dx: int, dy: int) -> None:
-        if not self._running:
-            return
-
-        # Determine scroll direction
-        direction = "up" if dy > 0 else "down" if dy < 0 else "horizontal"
-
-        event = MouseEvent(
-            timestamp=datetime.now().isoformat(),
-            x=int(x),
-            y=int(y),
-            button=direction,
-            event_type="scroll",
-            pressed=True,
-        )
-
-        self.on_event(event)
-
     @property
     def is_running(self) -> bool:
         return self._running
