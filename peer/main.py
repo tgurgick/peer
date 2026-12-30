@@ -72,7 +72,6 @@ class EventCoordinator:
             "afk_status": 0,
         }
         self._lock = threading.Lock()
-        self._running = False
 
         # Smart screenshot manager
         self._screenshot_manager: Optional[SmartScreenshotManager] = None
@@ -82,8 +81,6 @@ class EventCoordinator:
 
     def start(self) -> None:
         """Start all loggers."""
-        self._running = True
-
         # Log session start event
         self._log_session_event("session_start")
 
@@ -103,8 +100,6 @@ class EventCoordinator:
 
     def stop(self) -> None:
         """Stop all loggers."""
-        self._running = False
-
         self.keyboard_logger.stop()
         self.mouse_logger.stop()
         self.window_logger.stop()

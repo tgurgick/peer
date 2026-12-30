@@ -53,7 +53,6 @@ class AFKDetector:
         self._running = False
         self._thread: Optional[threading.Thread] = None
         self._is_afk = False
-        self._afk_since: Optional[datetime] = None
 
     def start(self) -> None:
         """Start AFK detection."""
@@ -77,13 +76,11 @@ class AFKDetector:
         while self._running:
             try:
                 idle_seconds = self._get_idle_time()
-                was_afk = self._is_afk
 
                 if idle_seconds >= self.afk_threshold:
                     if not self._is_afk:
                         # Transition to AFK
                         self._is_afk = True
-                        self._afk_since = datetime.now()
                         self._emit_status_change("afk", idle_seconds)
                 else:
                     if self._is_afk:

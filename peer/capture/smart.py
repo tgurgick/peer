@@ -55,7 +55,6 @@ class SmartScreenshotManager:
 
         # State tracking
         self._seen_domains: Set[str] = set()
-        self._last_activity_time: float = time.time()
         self._last_capture_time: float = 0
         self._last_url: Optional[str] = None
         self._last_app: Optional[str] = None
@@ -71,7 +70,6 @@ class SmartScreenshotManager:
     def start(self) -> None:
         """Start the smart capture manager."""
         self._running = True
-        self._last_activity_time = time.time()
 
     def stop(self) -> None:
         """Stop the smart capture manager."""
@@ -81,7 +79,6 @@ class SmartScreenshotManager:
     def on_activity(self) -> None:
         """Called when user activity is detected (keyboard/mouse)."""
         with self._lock:
-            self._last_activity_time = time.time()
             self._reset_idle_timer()
 
     def on_window_change(self, window_info: dict[str, Any]) -> None:
@@ -93,8 +90,6 @@ class SmartScreenshotManager:
         url = window_info.get("url")
 
         with self._lock:
-            self._last_activity_time = time.time()
-
             # Check for app switch
             if app and app != self._last_app:
                 self._last_app = app

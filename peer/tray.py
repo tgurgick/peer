@@ -54,16 +54,11 @@ def run_tray(
 
     from pystray import MenuItem as Item
 
-    icon = None
-    running = True
-
     def get_status_text() -> str:
         stats = coordinator.get_stats()
         return f"Events: {sum(stats.values())} | Cost: ${session.total_cost:.4f}"
 
     def on_quit(icon, item):
-        nonlocal running
-        running = False
         icon.stop()
 
     def on_status(icon, item):
