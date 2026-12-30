@@ -135,7 +135,7 @@ class WindowLogger:
             window_title = self._get_window_title_for_app(app_name)
 
             # Check for private browsing mode
-            is_private = self._is_private_browsing(app_name, bundle_id, window_title)
+            is_private = self._is_private_browsing(bundle_id, window_title)
 
             # Skip URL capture for private browsing (privacy protection)
             if is_private:
@@ -143,8 +143,8 @@ class WindowLogger:
                 document_path = None
             else:
                 # Get URL or document path based on app type
-                url = self._get_browser_url(app_name, bundle_id)
-                document_path = self._get_document_path(app_name, bundle_id) if not url else None
+                url = self._get_browser_url(bundle_id)
+                document_path = self._get_document_path(bundle_id) if not url else None
 
             return {
                 "app": app_name,
@@ -192,15 +192,15 @@ class WindowLogger:
                         pass
 
                 # Check for private browsing
-                is_private = self._is_private_browsing(owner_name, bundle_id, window_title)
+                is_private = self._is_private_browsing(bundle_id, window_title)
 
                 # Skip URL capture for private browsing
                 if is_private:
                     url = None
                     document_path = None
                 else:
-                    url = self._get_browser_url(owner_name, bundle_id)
-                    document_path = self._get_document_path(owner_name, bundle_id) if not url else None
+                    url = self._get_browser_url(bundle_id)
+                    document_path = self._get_document_path(bundle_id) if not url else None
 
                 return {
                     "app": owner_name,
@@ -235,25 +235,7 @@ class WindowLogger:
         except Exception:
             return ""
 
-    def _get_window_title(self, pid: int) -> str:
-        """Get the window title for a given process ID."""
-        try:
-            window_list = CGWindowListCopyWindowInfo(
-                kCGWindowListOptionOnScreenOnly, kCGNullWindowID
-            )
-            if window_list is None:
-                return ""
-
-            for window in window_list:
-                if window.get("kCGWindowOwnerPID") == pid:
-                    title = window.get("kCGWindowName", "")
-                    if title:
-                        return title
-            return ""
-        except Exception:
-            return ""
-
-    def _get_browser_url(self, app_name: str, bundle_id: str) -> Optional[str]:
+    def _get_browser_url(self, bundle_id: str) -> Optional[str]:
         """Get the current URL from a browser."""
         # Map of browser bundle IDs to their AppleScript commands
         browser_scripts = {
@@ -283,7 +265,7 @@ class WindowLogger:
             pass
         return None
 
-    def _get_document_path(self, app_name: str, bundle_id: str) -> Optional[str]:
+    def _get_document_path(self, bundle_id: str) -> Optional[str]:
         """Get the current document path from document-based apps."""
         # Apps that support getting document path
         doc_app_scripts = {
@@ -293,11 +275,6 @@ class WindowLogger:
             "com.microsoft.Excel": 'tell application "Microsoft Excel" to return path of active workbook',
             "com.apple.finder": 'tell application "Finder" to return POSIX path of (target of front window as alias)',
         }
-
-        # VS Code and similar editors - get from window title (usually shows path)
-        if bundle_id in ("com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"):
-            # These apps show file path in title, already captured
-            return None
 
         script = doc_app_scripts.get(bundle_id)
         if not script:
@@ -317,7 +294,7 @@ class WindowLogger:
             pass
         return None
 
-    def _is_private_browsing(self, app_name: str, bundle_id: str, window_title: str) -> bool:
+    def _is_private_browsing(self, bundle_id: str, window_title: str) -> bool:
         """Detect if browser is in private/incognito mode.
 
         Inspired by ActivityWatch's aw-watcher-web incognito detection.
@@ -327,7 +304,6 @@ class WindowLogger:
             "incognito",
             "private",
             "inprivate",  # Edge
-            "private browsing",  # Firefox/Safari
         ]
 
         title_lower = window_title.lower()
