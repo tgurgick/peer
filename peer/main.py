@@ -7,17 +7,17 @@ import time
 from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
 from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
 from peer.capture import CaptureReason, SmartScreenshotManager
-from peer.config import Config, get_config
+from peer.config import Config
 from peer.logger import AFKDetector, KeyboardLogger, MouseLogger, WindowLogger
 from peer.logger.afk import AFKEvent
-from peer.logger.keyboard import CommandEvent, KeyboardEvent, TextEvent
+from peer.logger.keyboard import KeyboardEvent
 from peer.storage import Database, Event, Screenshot, Session
 
 console = Console()
