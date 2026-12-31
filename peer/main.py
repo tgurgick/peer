@@ -50,7 +50,7 @@ class EventCoordinator:
         # Initialize other loggers
         self.keyboard_logger = KeyboardLogger(
             on_event=self._on_keyboard_event,
-            get_active_window=self.window_logger.get_cached_window,
+            get_active_window=self.window_logger.get_frontmost_window,
         )
         self.mouse_logger = MouseLogger(on_event=self._on_mouse_event)
 

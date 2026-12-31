@@ -23,6 +23,15 @@ except ImportError:
     MACOS_AVAILABLE = False
     NSRunningApplication = None  # type: ignore
 
+_SYSTEM_OWNERS = {
+    "Window Server",
+    "Dock",
+    "SystemUIServer",
+    "Control Center",
+    "Notification Center",
+    "Spotlight",
+}
+
 
 @dataclass
 class WindowEvent:
@@ -116,6 +125,46 @@ class WindowLogger:
         """
         return self._current_window
 
+    def get_frontmost_window(self) -> dict[str, Any]:
+        """Return the frontmost window via a fast Quartz lookup (no osascript).
+
+        Safe for event-tap callbacks. Falls back to the cached poll result while
+        it still matches, so focus changes are seen before the next poll.
+        """
+        cached = self._current_window
+        if not MACOS_AVAILABLE:
+            return cached
+        try:
+            window_list = CGWindowListCopyWindowInfo(
+                kCGWindowListOptionOnScreenOnly, kCGNullWindowID
+            )
+            for window in window_list or []:
+                owner_name = window.get("kCGWindowOwnerName", "")
+                if (
+                    window.get("kCGWindowLayer", -1) != 0
+                    or not owner_name
+                    or owner_name in _SYSTEM_OWNERS
+                ):
+                    continue
+                title = window.get("kCGWindowName", "") or ""
+                if owner_name == cached.get("app") and title in ("", cached.get("title")):
+                    return cached
+                bundle_id = ""
+                app = NSRunningApplication.runningApplicationWithProcessIdentifier_(
+                    window.get("kCGWindowOwnerPID", 0)
+                )
+                if app:
+                    bundle_id = app.bundleIdentifier() or ""
+                return {
+                    **_empty_window(),
+                    "app": owner_name,
+                    "title": title,
+                    "bundle_id": bundle_id,
+                }
+        except Exception:
+            pass
+        return cached
+
     def get_active_window(self) -> dict[str, Any]:
         """Get the currently active window info.
 
@@ -187,16 +236,11 @@ class WindowLogger:
             if not window_list:
                 return _empty_window()
 
-            system_owners = {
-                "Window Server", "Dock", "SystemUIServer",
-                "Control Center", "Notification Center", "Spotlight",
-            }
-
             for window in window_list:
                 layer = window.get("kCGWindowLayer", -1)
                 owner_name = window.get("kCGWindowOwnerName", "")
 
-                if layer != 0 or not owner_name or owner_name in system_owners:
+                if layer != 0 or not owner_name or owner_name in _SYSTEM_OWNERS:
                     continue
 
                 pid = window.get("kCGWindowOwnerPID", 0)
