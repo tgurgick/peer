@@ -77,7 +77,10 @@ Provide a concise summary (2-4 paragraphs) of what the user was doing during thi
 
         response = self.complete(
             prompt=prompt,
-            system="You are an activity analyst helping users understand their computer usage patterns. Be concise and objective.",
+            system=(
+                "You are an activity analyst helping users understand their computer "
+                "usage patterns. Be concise and objective."
+            ),
             max_tokens=500,
         )
 

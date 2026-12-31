@@ -9,7 +9,6 @@ import time
 from typing import Optional, Set
 
 from pynput import keyboard
-
 from rich.console import Console
 
 console = Console()
@@ -47,11 +46,11 @@ class HotkeyListener:
         self._monitoring_active = self._is_peer_running()
 
         status = "[green]active[/green]" if self._monitoring_active else "[dim]inactive[/dim]"
-        console.print(f"[cyan]Peer hotkey daemon started[/cyan]")
-        console.print(f"  Hotkey: [bold]Ctrl + Shift + Left Arrow[/bold]")
+        console.print("[cyan]Peer hotkey daemon started[/cyan]")
+        console.print("  Hotkey: [bold]Ctrl + Shift + Left Arrow[/bold]")
         console.print(f"  Current status: {status}")
-        console.print(f"  Press hotkey to toggle monitoring")
-        console.print(f"  Press Ctrl+C to exit daemon")
+        console.print("  Press hotkey to toggle monitoring")
+        console.print("  Press Ctrl+C to exit daemon")
 
     def stop(self) -> None:
         """Stop listening for hotkey."""
@@ -129,7 +128,7 @@ class HotkeyListener:
         try:
             # Use AppleScript to open a new Terminal window with peer start -v
             # This gives the user a visible window with streaming output
-            script = f'''
+            script = '''
             tell application "Terminal"
                 activate
                 do script "peer start -v"
@@ -179,7 +178,8 @@ class HotkeyListener:
                 timeout=5.0,
             )
             # If status returns success and mentions "active", monitoring is running
-            return "active" in result.stdout.lower() or result.returncode == 0 and "session" in result.stdout.lower()
+            output = result.stdout.lower()
+            return "active" in output or (result.returncode == 0 and "session" in output)
         except Exception:
             return False
 

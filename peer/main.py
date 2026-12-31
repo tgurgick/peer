@@ -4,20 +4,20 @@ from __future__ import annotations
 
 import threading
 import time
-from datetime import datetime
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
 from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
 from peer.capture import CaptureReason, SmartScreenshotManager
-from peer.config import Config, get_config
+from peer.config import Config
 from peer.logger import AFKDetector, KeyboardLogger, MouseLogger, WindowLogger
 from peer.logger.afk import AFKEvent
-from peer.logger.keyboard import CommandEvent, KeyboardEvent, TextEvent
+from peer.logger.keyboard import KeyboardEvent
 from peer.storage import Database, Event, Screenshot, Session
 
 console = Console()
@@ -50,7 +50,7 @@ class EventCoordinator:
         # Initialize other loggers
         self.keyboard_logger = KeyboardLogger(
             on_event=self._on_keyboard_event,
-            get_active_window=self.window_logger.get_active_window,
+            get_active_window=self.window_logger.get_cached_window,
         )
         self.mouse_logger = MouseLogger(on_event=self._on_mouse_event)
 
@@ -184,8 +184,8 @@ class EventCoordinator:
         self.db.add_event(db_event)
 
         if self._verbose_callback:
-            # Get current window in real-time for accurate context
-            window_info = self.window_logger.get_active_window()
+            # Use the window captured when the input happened
+            window_info = event.window or self.window_logger.get_cached_window()
             self._verbose_callback(event_type, event.timestamp, event_data, window_info)
 
     def _on_mouse_event(self, event) -> None:
@@ -206,8 +206,8 @@ class EventCoordinator:
         self.db.add_event(db_event)
 
         if self._verbose_callback:
-            # Get current window in real-time for accurate context
-            window_info = self.window_logger.get_active_window()
+            # Called from the mouse event tap, so avoid blocking lookups
+            window_info = self.window_logger.get_cached_window()
             self._verbose_callback("click", event.timestamp, event.to_dict(), window_info)
 
     def _on_window_event(self, event) -> None:
@@ -394,26 +394,40 @@ def _format_event(
             "periodic": "⏱️",
         }
         icon = reason_map.get(reason, "📸")
-        return f"[dim]{time_str}[/dim] {app} {location} [magenta]SCREEN[/magenta] {icon} {reason}: {filename}"
+        return (
+            f"[dim]{time_str}[/dim] {app} {location} "
+            f"[magenta]SCREEN[/magenta] {icon} {reason}: {filename}"
+        )
 
     elif event_type == "session_start":
         session_id = data.get("session_id", "")[:8]
         mode = data.get("mode", 1)
-        return f"[dim]{time_str}[/dim] [bold green]▶ SESSION START[/bold green] id={session_id}... mode={mode}"
+        return (
+            f"[dim]{time_str}[/dim] [bold green]▶ SESSION START[/bold green] "
+            f"id={session_id}... mode={mode}"
+        )
 
     elif event_type == "session_stop":
         session_id = data.get("session_id", "")[:8]
         stats = data.get("stats", {})
-        stats_str = f"text={stats.get('text', 0)} cmd={stats.get('command', 0)} clicks={stats.get('click', 0)} windows={stats.get('window_change', 0)}"
-        return f"[dim]{time_str}[/dim] [bold red]■ SESSION STOP[/bold red]  id={session_id}... {stats_str}"
+        stats_str = (
+            f"text={stats.get('text', 0)} cmd={stats.get('command', 0)} "
+            f"clicks={stats.get('click', 0)} windows={stats.get('window_change', 0)}"
+        )
+        return (
+            f"[dim]{time_str}[/dim] [bold red]■ SESSION STOP[/bold red]  "
+            f"id={session_id}... {stats_str}"
+        )
 
     elif event_type == "afk_status":
         status = data.get("status", "unknown")
         idle_secs = data.get("idle_seconds", 0)
         if status == "afk":
-            return f"[dim]{time_str}[/dim] [yellow]💤 AFK[/yellow]          idle for {idle_secs:.0f}s"
+            afk_label = "[yellow]💤 AFK[/yellow]         "
+            return f"[dim]{time_str}[/dim] {afk_label} idle for {idle_secs:.0f}s"
         else:
-            return f"[dim]{time_str}[/dim] [green]👋 ACTIVE[/green]       back after {idle_secs:.0f}s"
+            active_label = "[green]👋 ACTIVE[/green]      "
+            return f"[dim]{time_str}[/dim] {active_label} back after {idle_secs:.0f}s"
 
     return f"[dim]{time_str}[/dim] {app} {location} [{event_type}] {data}"
 

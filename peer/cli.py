@@ -189,11 +189,13 @@ def export(
 
     if session_id is None:
         session = db.get_active_session()
-        if session:
-            session_id = session.id
-        else:
-            console.print("[red]No session ID provided and no active session[/red]")
+        if session is None:
+            recent = db.get_all_sessions(limit=1)
+            session = recent[0] if recent else None
+        if session is None:
+            console.print("[red]No sessions to export[/red]")
             raise typer.Exit(1)
+        session_id = session.id
 
     try:
         data = db.export_session_json(session_id)
@@ -210,7 +212,9 @@ def export(
         json.dump(data, f, indent=2)
 
     console.print(f"[green]Exported to:[/green] {output}")
-    console.print(f"[dim]Events: {len(data['events'])}, Screenshots: {len(data['screenshots'])}[/dim]")
+    console.print(
+        f"[dim]Events: {len(data['events'])}, Screenshots: {len(data['screenshots'])}[/dim]"
+    )
 
 
 @app.command()
@@ -356,7 +360,10 @@ def delete(
     db = get_db()
 
     if not any([before, app_name, event_type, session_id, url_pattern]):
-        console.print("[red]Specify at least one filter: --before, --app, --type, --session, or --url[/red]")
+        console.print(
+            "[red]Specify at least one filter: "
+            "--before, --app, --type, --session, or --url[/red]"
+        )
         raise typer.Exit(1)
 
     # Build description of what will be deleted
@@ -464,13 +471,17 @@ def compact(
     saved = before_stats["events"] - after_stats["events"]
 
     console.print(f"[green]Merged {results['events_merged']} click events[/green]")
-    console.print(f"[dim]Events: {before_stats['events']} → {after_stats['events']} ({saved} saved)[/dim]")
+    console.print(
+        f"[dim]Events: {before_stats['events']} → {after_stats['events']} ({saved} saved)[/dim]"
+    )
 
 
 @app.command()
 def blocklist(
     add: Optional[str] = typer.Option(None, "--add", "-a", help="Add an app to blocklist"),
-    remove: Optional[str] = typer.Option(None, "--remove", "-r", help="Remove an app from blocklist"),
+    remove: Optional[str] = typer.Option(
+        None, "--remove", "-r", help="Remove an app from blocklist"
+    ),
 ) -> None:
     """Manage the app blocklist.
 
