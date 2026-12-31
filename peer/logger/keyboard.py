@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ class TextEvent:
     timestamp: str
     text: str
     masked: bool = False
+    window: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -36,6 +38,7 @@ class CommandEvent:
     timestamp: str
     key: str
     modifiers: list[str] = field(default_factory=list)
+    window: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +50,36 @@ class CommandEvent:
 
 # Union type for keyboard events
 KeyboardEvent = Union[TextEvent, CommandEvent]
+
+
+if sys.platform == "darwin":
+    import Quartz
+
+    _DARWIN_MODIFIER_FLAGS = {
+        "cmd": Quartz.kCGEventFlagMaskCommand,
+        "ctrl": Quartz.kCGEventFlagMaskControl,
+        "alt": Quartz.kCGEventFlagMaskAlternate,
+        "shift": Quartz.kCGEventFlagMaskShift,
+    }
+
+    class _Listener(keyboard.Listener):
+        """Records each key event's modifier flags.
+
+        Injected shortcuts (osascript, automation tools) set modifier flags on the
+        key event without sending separate modifier key presses.
+        """
+
+        event_modifiers: frozenset[str] = frozenset()
+
+        def _handle_message(self, proxy, event_type, event, *args):
+            flags = Quartz.CGEventGetFlags(event)
+            self.event_modifiers = frozenset(
+                name for name, mask in _DARWIN_MODIFIER_FLAGS.items() if flags & mask
+            )
+            super()._handle_message(proxy, event_type, event, *args)
+
+else:
+    _Listener = keyboard.Listener
 
 
 class KeyboardLogger:
@@ -73,6 +106,7 @@ class KeyboardLogger:
         self._buffer_lock = threading.Lock()
         self._buffer_start_time: Optional[str] = None
         self._buffer_masked = False
+        self._buffer_window: dict[str, Any] = {}
 
         # Flush timer
         self._flush_timer: Optional[threading.Timer] = None
@@ -83,7 +117,7 @@ class KeyboardLogger:
             return
 
         self._running = True
-        self._listener = keyboard.Listener(
+        self._listener = _Listener(
             on_press=self._on_press,
             on_release=self._on_release,
         )
@@ -116,15 +150,13 @@ class KeyboardLogger:
             self._current_modifiers.add(key_str)
             return
 
-        # Check if this is a command (has non-shift modifier)
-        has_command_modifier = bool(
-            self._current_modifiers - {"shift"}
-        )
+        modifiers = self._current_modifiers | getattr(self._listener, "event_modifiers", set())
 
-        if has_command_modifier:
+        # Check if this is a command (has non-shift modifier)
+        if modifiers - {"shift"}:
             # This is a command - flush any pending text first
             self._flush_buffer()
-            self._emit_command(key_str)
+            self._emit_command(key_str, modifiers)
         else:
             # This is regular text input
             self._buffer_keystroke(key_str)
@@ -154,14 +186,18 @@ class KeyboardLogger:
         )
 
         with self._buffer_lock:
-            # If sensitivity changed, flush first
-            if self._text_buffer and is_sensitive != self._buffer_masked:
+            # If sensitivity or app changed, flush first
+            if self._text_buffer and (
+                is_sensitive != self._buffer_masked
+                or window_info.get("app") != self._buffer_window.get("app")
+            ):
                 self._flush_buffer_locked()
 
             # Set buffer start time if this is the first character
             if not self._text_buffer:
                 self._buffer_start_time = datetime.now().isoformat()
                 self._buffer_masked = is_sensitive
+                self._buffer_window = window_info
 
             # Handle special keys that should flush
             if key_str == "\n":
@@ -187,12 +223,13 @@ class KeyboardLogger:
         # Reset the flush timer
         self._reset_flush_timer()
 
-    def _emit_command(self, key_str: str) -> None:
+    def _emit_command(self, key_str: str, modifiers: set[str]) -> None:
         """Emit a command event."""
         event = CommandEvent(
             timestamp=datetime.now().isoformat(),
             key=key_str,
-            modifiers=list(self._current_modifiers),
+            modifiers=sorted(modifiers),
+            window=self.get_active_window() if self.get_active_window else {},
         )
         self.on_event(event)
 
@@ -213,6 +250,7 @@ class KeyboardLogger:
             timestamp=timestamp,
             text=text,
             masked=self._buffer_masked,
+            window=self._buffer_window,
         )
         self.on_event(event)
 
@@ -220,6 +258,7 @@ class KeyboardLogger:
         self._text_buffer = []
         self._buffer_start_time = None
         self._buffer_masked = False
+        self._buffer_window = {}
 
     def _reset_flush_timer(self) -> None:
         """Reset the flush timer."""

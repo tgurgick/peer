@@ -30,7 +30,10 @@ REDACTION_PATTERNS = [
     (r"(?i)(api[_-]?key|token|secret)[\"']?\s*[:=]\s*[\"']?[\w\-]+", "[REDACTED_API_KEY]"),
     # AWS keys
     (r"AKIA[0-9A-Z]{16}", "[REDACTED_AWS_KEY]"),
-    (r"(?i)aws[_-]?(secret|access)[_-]?key[\"']?\s*[:=]\s*[\"']?[\w\-/+]+", "[REDACTED_AWS_SECRET]"),
+    (
+        r"(?i)aws[_-]?(secret|access)[_-]?key[\"']?\s*[:=]\s*[\"']?[\w\-/+]+",
+        "[REDACTED_AWS_SECRET]",
+    ),
     # Generic secrets in env format
     (r"(?i)^[A-Z_]+_(KEY|SECRET|TOKEN|PASSWORD)\s*=\s*.+$", "[REDACTED_ENV_VAR]"),
     # SSH private keys

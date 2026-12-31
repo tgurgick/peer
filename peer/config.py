@@ -4,10 +4,9 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Set
+from typing import Optional, Set
 
 from dotenv import load_dotenv
-
 
 # Default apps to never log (privacy-sensitive)
 DEFAULT_BLOCKED_APPS: Set[str] = {

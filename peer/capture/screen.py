@@ -11,9 +11,9 @@ try:
         CGDisplayBounds,
         CGMainDisplayID,
         CGWindowListCreateImage,
+        kCGNullWindowID,
         kCGWindowImageDefault,
         kCGWindowListOptionOnScreenOnly,
-        kCGNullWindowID,
     )
     from Quartz.CoreGraphics import CGRectInfinite
 
@@ -22,8 +22,8 @@ except ImportError:
     QUARTZ_AVAILABLE = False
 
 try:
-    from PIL import Image
     import Quartz.CoreGraphics as CG
+    from PIL import Image
 
     PIL_AVAILABLE = True
 except ImportError:
@@ -113,13 +113,13 @@ def _save_with_pil(cg_image, filepath: Path) -> None:
 
 def _save_with_quartz(cg_image, filepath: Path) -> None:
     """Save CGImage using Quartz directly."""
+    from Foundation import NSURL
     from Quartz import (
-        CGImageDestinationCreateWithURL,
         CGImageDestinationAddImage,
+        CGImageDestinationCreateWithURL,
         CGImageDestinationFinalize,
         kUTTypePNG,
     )
-    from Foundation import NSURL
 
     url = NSURL.fileURLWithPath_(str(filepath))
     destination = CGImageDestinationCreateWithURL(url, kUTTypePNG, 1, None)

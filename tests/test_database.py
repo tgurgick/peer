@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from peer.storage.database import Database, Event, Screenshot, Session
+from peer.storage.database import Database, Event, Screenshot
 
 
 class TestDatabase:

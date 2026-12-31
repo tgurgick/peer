@@ -23,6 +23,15 @@ except ImportError:
     MACOS_AVAILABLE = False
     NSRunningApplication = None  # type: ignore
 
+_SYSTEM_OWNERS = {
+    "Window Server",
+    "Dock",
+    "SystemUIServer",
+    "Control Center",
+    "Notification Center",
+    "Spotlight",
+}
+
 
 @dataclass
 class WindowEvent:
@@ -51,6 +60,17 @@ class WindowEvent:
         return result
 
 
+def _empty_window() -> dict[str, Any]:
+    return {
+        "app": "",
+        "title": "",
+        "bundle_id": "",
+        "url": None,
+        "document_path": None,
+        "is_private": False,
+    }
+
+
 class WindowLogger:
     """Tracks active window changes on macOS."""
 
@@ -66,6 +86,7 @@ class WindowLogger:
         self._thread: Optional[threading.Thread] = None
         self._running = False
         self._last_window: Optional[dict[str, str]] = None
+        self._current_window: dict[str, Any] = {}
         self._blocked_apps = blocked_apps or set()
         self._blocked_bundles = blocked_bundles or set()
 
@@ -96,6 +117,54 @@ class WindowLogger:
             self._thread.join(timeout=1.0)
             self._thread = None
 
+    def get_cached_window(self) -> dict[str, Any]:
+        """Return the most recently polled window without blocking.
+
+        Safe to call from input event-tap callbacks, where the osascript call in
+        get_active_window() would stall the tap and cause dropped events.
+        """
+        return self._current_window
+
+    def get_frontmost_window(self) -> dict[str, Any]:
+        """Return the frontmost window via a fast Quartz lookup (no osascript).
+
+        Safe for event-tap callbacks. Falls back to the cached poll result while
+        it still matches, so focus changes are seen before the next poll.
+        """
+        cached = self._current_window
+        if not MACOS_AVAILABLE:
+            return cached
+        try:
+            window_list = CGWindowListCopyWindowInfo(
+                kCGWindowListOptionOnScreenOnly, kCGNullWindowID
+            )
+            for window in window_list or []:
+                owner_name = window.get("kCGWindowOwnerName", "")
+                if (
+                    window.get("kCGWindowLayer", -1) != 0
+                    or not owner_name
+                    or owner_name in _SYSTEM_OWNERS
+                ):
+                    continue
+                title = window.get("kCGWindowName", "") or ""
+                if owner_name == cached.get("app") and title in ("", cached.get("title")):
+                    return cached
+                bundle_id = ""
+                app = NSRunningApplication.runningApplicationWithProcessIdentifier_(
+                    window.get("kCGWindowOwnerPID", 0)
+                )
+                if app:
+                    bundle_id = app.bundleIdentifier() or ""
+                return {
+                    **_empty_window(),
+                    "app": owner_name,
+                    "title": title,
+                    "bundle_id": bundle_id,
+                }
+        except Exception:
+            pass
+        return cached
+
     def get_active_window(self) -> dict[str, Any]:
         """Get the currently active window info.
 
@@ -103,7 +172,7 @@ class WindowLogger:
         then CGWindowListCopyWindowInfo for the window title.
         """
         if not MACOS_AVAILABLE:
-            return {"app": "", "title": "", "bundle_id": "", "url": None, "document_path": None, "is_private": False}
+            return _empty_window()
 
         try:
             # Use AppleScript to get frontmost app - most reliable method
@@ -165,18 +234,13 @@ class WindowLogger:
             )
 
             if not window_list:
-                return {"app": "", "title": "", "bundle_id": "", "url": None, "document_path": None, "is_private": False}
-
-            system_owners = {
-                "Window Server", "Dock", "SystemUIServer",
-                "Control Center", "Notification Center", "Spotlight",
-            }
+                return _empty_window()
 
             for window in window_list:
                 layer = window.get("kCGWindowLayer", -1)
                 owner_name = window.get("kCGWindowOwnerName", "")
 
-                if layer != 0 or not owner_name or owner_name in system_owners:
+                if layer != 0 or not owner_name or owner_name in _SYSTEM_OWNERS:
                     continue
 
                 pid = window.get("kCGWindowOwnerPID", 0)
@@ -200,7 +264,9 @@ class WindowLogger:
                     document_path = None
                 else:
                     url = self._get_browser_url(owner_name, bundle_id)
-                    document_path = self._get_document_path(owner_name, bundle_id) if not url else None
+                    document_path = (
+                        None if url else self._get_document_path(owner_name, bundle_id)
+                    )
 
                 return {
                     "app": owner_name,
@@ -211,9 +277,9 @@ class WindowLogger:
                     "is_private": is_private,
                 }
 
-            return {"app": "", "title": "", "bundle_id": "", "url": None, "document_path": None, "is_private": False}
+            return _empty_window()
         except Exception:
-            return {"app": "", "title": "", "bundle_id": "", "url": None, "document_path": None, "is_private": False}
+            return _empty_window()
 
     def _get_window_title_for_app(self, app_name: str) -> str:
         """Get the window title for an app by name."""
@@ -257,12 +323,22 @@ class WindowLogger:
         """Get the current URL from a browser."""
         # Map of browser bundle IDs to their AppleScript commands
         browser_scripts = {
-            "com.google.Chrome": 'tell application "Google Chrome" to return URL of active tab of front window',
+            "com.google.Chrome": (
+                'tell application "Google Chrome" to return URL of active tab of front window'
+            ),
             "com.apple.Safari": 'tell application "Safari" to return URL of front document',
-            "company.thebrowser.Browser": 'tell application "Arc" to return URL of active tab of front window',
-            "org.mozilla.firefox": 'tell application "Firefox" to return URL of active tab of front window',
-            "com.brave.Browser": 'tell application "Brave Browser" to return URL of active tab of front window',
-            "com.microsoft.edgemac": 'tell application "Microsoft Edge" to return URL of active tab of front window',
+            "company.thebrowser.Browser": (
+                'tell application "Arc" to return URL of active tab of front window'
+            ),
+            "org.mozilla.firefox": (
+                'tell application "Firefox" to return URL of active tab of front window'
+            ),
+            "com.brave.Browser": (
+                'tell application "Brave Browser" to return URL of active tab of front window'
+            ),
+            "com.microsoft.edgemac": (
+                'tell application "Microsoft Edge" to return URL of active tab of front window'
+            ),
         }
 
         script = browser_scripts.get(bundle_id)
@@ -289,9 +365,16 @@ class WindowLogger:
         doc_app_scripts = {
             "com.apple.TextEdit": 'tell application "TextEdit" to return path of front document',
             "com.apple.Preview": 'tell application "Preview" to return path of front document',
-            "com.microsoft.Word": 'tell application "Microsoft Word" to return path of active document',
-            "com.microsoft.Excel": 'tell application "Microsoft Excel" to return path of active workbook',
-            "com.apple.finder": 'tell application "Finder" to return POSIX path of (target of front window as alias)',
+            "com.microsoft.Word": (
+                'tell application "Microsoft Word" to return path of active document'
+            ),
+            "com.microsoft.Excel": (
+                'tell application "Microsoft Excel" to return path of active workbook'
+            ),
+            "com.apple.finder": (
+                'tell application "Finder" to return POSIX path of '
+                "(target of front window as alias)"
+            ),
         }
 
         # VS Code and similar editors - get from window title (usually shows path)
@@ -379,7 +462,9 @@ class WindowLogger:
 
         return False
 
-    def _is_meaningful_change(self, current: dict[str, Any], last: Optional[dict[str, Any]]) -> bool:
+    def _is_meaningful_change(
+        self, current: dict[str, Any], last: Optional[dict[str, Any]]
+    ) -> bool:
         """Determine if window change is meaningful (not just title flicker)."""
         if last is None:
             return True
@@ -433,6 +518,7 @@ class WindowLogger:
         while self._running:
             try:
                 current = self.get_active_window()
+                self._current_window = current
                 app_name = current.get("app", "")
                 bundle_id = current.get("bundle_id")
 

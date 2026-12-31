@@ -12,7 +12,7 @@ authors = [
     { name = "Trevor Gurgick" }
 ]
 dependencies = [
-    "pynput>=1.7.6",
+    "pynput>=1.8.0",
     "pyobjc-framework-Quartz>=10.0",
     "pyobjc-framework-Cocoa>=10.0",
     "typer>=0.9.0",
@@ -47,3 +47,4 @@ select = ["E", "F", "I", "W"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

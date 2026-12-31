@@ -77,7 +77,6 @@ class AFKDetector:
         while self._running:
             try:
                 idle_seconds = self._get_idle_time()
-                was_afk = self._is_afk
 
                 if idle_seconds >= self.afk_threshold:
                     if not self._is_afk:
